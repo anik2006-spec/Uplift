@@ -1,0 +1,12 @@
+{
+  "n_trials": 20,
+  "best_trial_number": 17,
+  "best_validation_qini": 0.09655901932368387,
+  "best_params": {
+    "n_estimators": 160,
+    "learning_rate": 0.06017956280831561,
+    "num_leaves": 31,
+    "min_child_samples": 242,
+    "reg_lambda": 3.6829213032979644
+  }
+}

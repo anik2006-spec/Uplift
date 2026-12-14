@@ -1,0 +1,16 @@
+cost_value_ratio,cost_value_pct,cost_per_contact_rs,target_everyone_profit_rs,target_everyone_profitable,slearner_opt_k_pct,slearner_uplift_s,slearner_profit_rs,slearner_profitable,note
+0.001,0.1,0.1,222312.03163304654,True,56.99999999999999,0.013187342711020789,247639.49148231585,True,illustrative: Criteo has no revenue or cost data
+0.0025,0.25,0.25,168840.03163304654,True,26.0,0.026357204328156164,221120.4983155154,True,illustrative: Criteo has no revenue or cost data
+0.005,0.5,0.5,79720.03163304654,True,9.0,0.06471811985752554,191593.6439388992,True,illustrative: Criteo has no revenue or cost data
+0.0072,0.72,0.72,1294.4316330465663,True,9.0,0.06471811985752554,184535.38393889918,True,illustrative: Criteo has no revenue or cost data
+0.01,1.0,1.0,-98519.96836695346,False,9.0,0.06471811985752554,175552.1439388992,True,illustrative: Criteo has no revenue or cost data
+0.015,1.5,1.5,-276759.9683669534,False,6.0,0.08966714061880404,159705.54706955995,True,illustrative: Criteo has no revenue or cost data
+0.02,2.0,2.0,-454999.9683669534,False,6.0,0.08966714061880404,149011.04706955995,True,illustrative: Criteo has no revenue or cost data
+0.03,3.0,3.0,-811479.9683669534,False,6.0,0.08966714061880404,127622.04706955995,True,illustrative: Criteo has no revenue or cost data
+0.04,4.0,4.0,-1167959.9683669535,False,6.0,0.08966714061880404,106233.04706955995,True,illustrative: Criteo has no revenue or cost data
+0.05,5.0,5.0,-1524439.9683669535,False,6.0,0.08966714061880404,84844.04706955995,True,illustrative: Criteo has no revenue or cost data
+0.06,6.0,6.0,-1880919.9683669535,False,6.0,0.08966714061880404,63455.04706955995,True,illustrative: Criteo has no revenue or cost data
+0.07,7.000000000000001,7.000000000000001,-2237399.968366954,False,5.0,0.1033852530085706,59505.87496247621,True,illustrative: Criteo has no revenue or cost data
+0.08,8.0,8.0,-2593879.9683669535,False,2.0,0.13417730915952797,38628.421430743445,True,illustrative: Criteo has no revenue or cost data
+0.09,9.0,9.0,-2950359.9683669535,False,2.0,0.13417730915952797,31498.421430743445,True,illustrative: Criteo has no revenue or cost data
+0.1,10.0,10.0,-3306839.9683669535,False,2.0,0.13417730915952797,24368.421430743445,True,illustrative: Criteo has no revenue or cost data

@@ -1,0 +1,31 @@
+{
+  "tuning_set_size": 209694,
+  "eval_set_size": 1188266,
+  "n_trials": 50,
+  "response_model_tuning": {
+    "model_type": "Response Model",
+    "n_trials": 50,
+    "best_trial_number": 34,
+    "best_validation_qini": 0.06627515408576018,
+    "best_params": {
+      "n_estimators": 60,
+      "learning_rate": 0.05318081598980032,
+      "num_leaves": 30,
+      "min_child_samples": 163,
+      "reg_lambda": 0.07563037902517353
+    }
+  },
+  "uplift_model_tuning": {
+    "model_type": "Uplift Model",
+    "n_trials": 50,
+    "best_trial_number": 35,
+    "best_validation_qini": 0.10164653893502414,
+    "best_params": {
+      "n_estimators": 100,
+      "learning_rate": 0.05011499987192177,
+      "num_leaves": 16,
+      "min_child_samples": 77,
+      "reg_lambda": 0.11867375545605752
+    }
+  }
+}

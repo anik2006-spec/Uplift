@@ -1,0 +1,2 @@
+mean_5fold_cv_auc,std_5fold_cv_auc,pooled_treated_conv_rate,pooled_control_conv_rate,pooled_uplift,decile_average_uplift,gap_decile_minus_pooled,composition_shift_bias,ipw_decile_average_uplift
+0.5090562878711621,0.0010917481657041009,0.04864228007181329,0.03873055056852184,0.009911729503291444,0.006753873645328161,-0.003157855857963283,0.0030402760383667587,0.006936827084458572
