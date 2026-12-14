@@ -13,22 +13,22 @@ By distinguishing between **Persuadables**, **Sure Things**, **Lost Causes**, an
 Uplift/
 ├── src/
 │   ├── __init__.py
-│   ├── load_data.py      # Load and prepare Hillstrom or Criteo data
-│   ├── check_random.py   # Covariate balance (SMD) & Naive ATE with 95% CI
-│   ├── split.py          # Combined (treatment x outcome) stratified split
-│   ├── baselines.py      # Random & LightGBM Response Model baselines
-│   ├── models.py         # Uplift models (T-Learner, X-Learner, S-Learner, etc.)
-│   ├── evaluate.py       # Qini AUC, Uplift@30%, Decile table, and plots
+│   ├── load_data.py        # Load and prepare Hillstrom or Criteo data
+│   ├── check_random.py     # Covariate balance (SMD), Naive ATE & 5-fold propensity AUC
+│   ├── split.py            # Combined (treatment x outcome) stratified split
+│   ├── baselines.py        # Random & LightGBM Response Model baselines
+│   ├── models.py           # Uplift models (T/X/S/DR-Learner, Class-Transform, Uplift RF)
+│   ├── tune.py             # Optuna hyperparameter tuning utilities
+│   ├── evaluate.py         # Raw & Hajek IPW Qini AUC, Uplift@k, decile & paired bootstrap tools
+│   ├── business.py         # Business/ROI policy evaluation, optimal depth & break-even analysis
 │   └── propensity_check.py # Treatment randomization & propensity diagnostic
-├── models/
-│   └── best_uplift_model.joblib  # Serialized best uplift estimator
+├── tests/
+│   └── test_no_mutation.py # Pytest suite verifying zero input mutation & seeded reproducibility
 ├── outputs/
-│   ├── qini.png                  # Multi-model Qini curves
-│   ├── deciles.png               # Decile uplift bar chart
-│   ├── deciles.csv               # Decile breakdown table
-│   └── model_comparison.csv      # 5-seed evaluation metrics table
-├── requirements.txt              # Pinned library dependencies
-├── main.py                       # End-to-end execution script
+│   ├── criteo/             # Criteo benchmark plots, tables, Optuna params, v4/v5 & biz/biz2 CSVs
+│   └── *.csv, *.png, *.json # Hillstrom baseline and v3 outputs
+├── requirements.txt        # Pinned library dependencies
+├── main.py                 # End-to-end execution script (v1, --improve, --v3, --v4, --v5, --business)
 └── README.md
 ```
 
@@ -47,8 +47,19 @@ Use the dedicated virtual environment located at `E:\Uplift\venv`:
 # or explicitly:
 .\venv\Scripts\python.exe main.py --dataset hillstrom
 
-# 3. Run on Criteo uplift dataset (10% benchmark sample)
-.\venv\Scripts\python.exe main.py --dataset criteo
+# 3. Run Criteo uplift pipelines
+.\venv\Scripts\python.exe main.py --dataset criteo            # Baseline v1
+.\venv\Scripts\python.exe main.py --dataset criteo --improve  # Optuna tuning (v2)
+.\venv\Scripts\python.exe main.py --dataset criteo --v3       # 5-seed v3 evaluation
+.\venv\Scripts\python.exe main.py --dataset criteo --v4       # IPW re-evaluation (no Optuna rerun)
+.\venv\Scripts\python.exe main.py --dataset criteo --v5       # Post-bugfix IPW re-evaluation
+
+# 4. Run the Business & ROI layer on Criteo (illustrative revenue/cost defaults)
+.\venv\Scripts\python.exe main.py --dataset criteo --business
+# Optional args: --value_per_visit 100 --cost_per_contact 1 --biz_prefix biz2_ --subsample 0.05 --n_seeds 2 --n_bootstraps 50
+
+# 5. Run automated tests
+.\venv\Scripts\python.exe -m pytest tests/test_no_mutation.py -v
 ```
 
 When running `--dataset criteo`:
@@ -324,4 +335,71 @@ Propensities clipped to $[0.05, 0.95]$ and estimated with Hajek normalized IPW:
 - **D3 Uplift:** Unweighted **+0.1522%** vs. IPW **+0.1785%** (Diff: +0.0003)
 - **Unweighted Decile Average:** **+0.6754%** vs. **IPW Decile Average:** **+0.6937%**
 - **Conclusion:** Because the propensity AUC is virtually 0.50, IPW adjustments are negligible, proving that unweighted estimates are unconfounded.
+
+---
+
+## Input-Mutation Fix & Automated Test Suite (`tests/test_no_mutation.py`)
+
+During integration diagnostics between `v4` and the business layer, a subtle bug was traced to in-place scaling mutation and unseeded cross-fitting:
+1. **`StandardScaler(copy=False)` in `src/models.py`:** `TLearner`, `XLearner`, `ClassTransformationLearner`, `TreatmentAwareSLearner`, and `DRLearner` scaled features in place during `fit`/`predict_uplift`, mutating shared `DataFrame`/array inputs when multiple models scored sequentially. All learners were updated to `StandardScaler(copy=True)`, and `UpliftRandomForestModel.fit()` / `predict_uplift()` were updated to use `np.array(X, dtype=np.float32, copy=True)`.
+2. **Deterministic `DRLearner` Cross-Fitting:** `BaseDRClassifier.fit(...)` in `DRLearner.fit()` now explicitly receives `seed=self.params.get("random_state", 42)` so reruns are exactly reproducible.
+3. **Verification (`.\venv\Scripts\python.exe -m pytest tests/test_no_mutation.py -v`):** **17 passed** — verifying zero input mutation on `fit`/`predict_uplift`, identical repeat predictions, invariance of `ResponseModelBaseline` scores regardless of whether `TreatmentAwareSLearner` runs first, and deterministic `DRLearner` reproducibility.
+
+---
+
+## Criteo IPW Re-Evaluation Results (`--v4` and `--v5`)
+
+Reusing saved Optuna hyperparameters from `outputs/criteo/v3_optuna_tuning_summary.json` (no Optuna rerun), `--v4` and post-fix `--v5` evaluate all 8 models across seeds `[42, 101, 202, 303, 404]` using **Hajek IPW** (per-seed train-fit propensity model clipped to `[0.05, 0.95]`) alongside raw metrics, plus **all-seed paired bootstrap 95% CIs (1,000 resamples)** against `Response Model (Tuned)`. `src/check_random.py` also reports the **5-fold CV propensity AUC** on every run (`0.50906 +/- 0.00109` on full Criteo 10%).
+
+### 1. Seed-42 Test Set Pooled ATE Check (`v5`)
+- **Raw Pooled ATE:** `+0.9912%`
+- **IPW (Hajek) Pooled ATE:** `+0.7236%`
+- **Decile-Average Uplift:** `+0.6754%` raw / `+0.6949%` IPW
+
+### 2. Multi-Seed Raw vs. IPW Summary (`v5`, Mean +/- Std over 5 Seeds)
+
+| Model | Raw Qini AUC | IPW Qini AUC | Raw Uplift@30% | IPW Uplift@30% |
+| :--- | :---: | :---: | :---: | :---: |
+| **Random** | `+0.0024 +/- 0.0061` | `+0.0034 +/- 0.0064` | `+1.0132% +/- 0.1817%` | `+0.7444% +/- 0.1868%` |
+| **Response Model (Tuned)** | `+0.0798 +/- 0.0008` | `+0.0679 +/- 0.0018` | `+2.7924% +/- 0.0301%` | `+2.2658% +/- 0.0250%` |
+| **T-Learner (Tuned)** | `+0.0801 +/- 0.0069` | `+0.0647 +/- 0.0065` | `+2.8032% +/- 0.0943%` | `+2.2070% +/- 0.1209%` |
+| **X-Learner (Tuned)** | `+0.0779 +/- 0.0066` | `+0.0650 +/- 0.0076` | `+2.6998% +/- 0.1187%` | `+2.1797% +/- 0.1386%` |
+| **Class-Transformation (Tuned)** | `+0.0585 +/- 0.0091` | `+0.0373 +/- 0.0101` | `+2.4223% +/- 0.2057%` | `+1.6690% +/- 0.2509%` |
+| **Uplift RF** | `+0.0697 +/- 0.0123` | `+0.0528 +/- 0.0106` | `+2.5900% +/- 0.1634%` | `+1.9901% +/- 0.1705%` |
+| **S-Learner (Tuned)** | **`+0.0830 +/- 0.0028`** | **`+0.0714 +/- 0.0038`** | `+2.7782% +/- 0.0363%` | **`+2.2854% +/- 0.0437%`** |
+| **DR-Learner (Tuned)** | `+0.0700 +/- 0.0063` | `+0.0605 +/- 0.0075` | `+2.5736% +/- 0.1258%` | `+2.0831% +/- 0.1666%` |
+
+*(Saved under `outputs/criteo/v4_*` and `outputs/criteo/v5_*`.)*
+
+### 3. All-Seed Paired Bootstrap vs. `Response Model (Tuned)` (`v5`, 1,000 Resamples)
+- **`S-Learner (Tuned)`:**
+  - **Raw Qini diff:** `+0.0032` (`5/5` seeds positive, 95% CI `[+0.0009, +0.0055]`) -> **`BEATS`**
+  - **IPW Qini diff:** `+0.0036` (`5/5` seeds positive, 95% CI `[+0.0014, +0.0059]`) -> **`BEATS`**
+  - **Raw Uplift@30% diff:** `-0.0142%` (`1/5` seeds positive, 95% CI `[-0.0784%, +0.0354%]`) -> **`TIED`**
+  - **IPW Uplift@30% diff:** `+0.0197%` (`4/5` seeds positive, 95% CI `[-0.0432%, +0.0688%]`) -> **`TIED`**
+- **Other Learners (`v5` vs `v4`):** `T-Learner` and `X-Learner` are **`TIED`** on Raw and IPW Qini; `Class-Transformation` and `Uplift RF` are **`WORSE`** on both; `DR-Learner` is **`WORSE`** on Raw Qini (`-0.0098`, 95% CI `[-0.0190, -0.0019]`) and **`TIED`** on IPW Qini (`-0.0074`, 95% CI `[-0.0163, +0.0004]`). **Zero `BEATS` / `TIED` / `WORSE` verdicts changed between `v4` and `v5`.**
+
+---
+
+## Business & ROI Layer (`--business`, `biz2_` Outputs)
+
+> **Note:** All monetary figures below are **illustrative: Criteo has no revenue or cost data** (default assumptions: `Rs. 100` `value_per_visit`, `Rs. 1` `cost_per_contact`). Targeting depths are selected strictly on the fixed **15% tuning set** (`N = 209,694`) and evaluated on the **seed-42 test set** (`N = 356,480`) using Hajek IPW uplift (`[0.05, 0.95]` clipped propensities).
+
+### 1. Policy Comparison Across Budgets (Seed-42 Test Set)
+- **Target Everyone (100%):** Profit **`Rs. -98,520.0`** (ROI **`-27.64%`**)
+- **5% Budget:**
+  - `S-Learner`: **`Rs. +166,449.9`** (`[+131,627.3, +205,022.6]`, ROI **`+933.85%`**)
+  - `Response Model`: **`Rs. +89,351.4`** (`[+51,216.8, +130,009.5]`, ROI **`+501.30%`**) -> Paired diff `+77,098.5 [+38,609.5, +112,460.0]` (**`BEATS`**)
+- **10% Budget:**
+  - `S-Learner`: **`Rs. +179,956.4`** (`[+132,894.4, +226,456.2]`, ROI **`+504.81%`**)
+  - `Response Model`: **`Rs. +134,452.7`** (`[+83,235.1, +183,078.1]`, ROI **`+377.17%`**) -> Paired diff `+45,503.7 [+13,070.5, +76,149.8]` (**`BEATS`**)
+- **20% Budget:** `S-Learner` **`Rs. +174,134.4`** (ROI `+244.24%`) vs. `Response Model` **`Rs. +155,169.7`** (ROI `+217.64%`)
+- **30% Budget:** `S-Learner` **`Rs. +144,990.9`** (`[+79,065.9, +205,098.4]`, ROI `+135.58%`) vs. `Response Model` **`Rs. +138,145.0`** (`[+73,209.9, +200,478.6]`, ROI `+129.18%`) -> Paired diff `+6,845.9 [-6,769.3, +19,194.9]` (**`TIED`**)
+- **50% Budget:** `S-Learner` **`Rs. +85,248.1`** vs. `Response Model` **`Rs. +90,553.9`**
+
+### 2. Tuning-Optimal Depth (`k*`) & Break-Even Analysis
+- **Optimal Depth (`cost/value = 1%`):** `S-Learner` selects `k* = 9%` (**`Rs. +175,552.14`**, 95% CI `[Rs. +128,580.75, Rs. +221,861.06]`, ROI `+547.18%`), beating `Target Everyone` by **`+274,072.11 [+222,489.08, +325,827.21]`** (**`BEATS`**). `Response Model` selects `k* = 20%` (**`Rs. +155,169.69`**); comparing each at its own `k*` yields `+20,382.46 [-20,161.68, +59,332.48]` (**`TIED`**), while at the matched `k* = 9%` depth `S-Learner` beats `Response Model` (`Rs. +134,157.30`) by **`+41,394.85 [+8,398.02, +74,251.11]`** (**`BEATS`**).
+- **Break-Even Thresholds (`0.10%` to `10.00%` cost/value):** `Target Everyone` stops being profitable at **`0.7236%`** (matching the IPW Pooled ATE). Comparing `S-Learner - Response Model` (each at its own tuning-optimal `k*`, 1,000 bootstrap resamples), the two policies are **`TIED`** for `0.10%–2.00%`, and `S-Learner` **`BEATS`** `Response Model` at **every** ratio from **`3.00%` to `10.00%`** (peaking at `Rs. +92,145.5` at `5.00%`, 95% CI `[+55,452.4, +129,869.5]`; `S-Learner` stays profitable through `10.00%` while `Response Model` loses money at `5.00%–10.00%`).
+
+*(Saved under `outputs/criteo/biz2_*`, including `biz2_policy_comparison.csv`, `biz2_optimal_depth.csv`, `biz2_budget_bootstrap_ci.csv`, `biz2_breakeven.csv`, `biz2_breakeven_s_vs_resp.csv`, `biz2_profit_vs_budget.png`, and `biz2_breakeven.png`.)*
 
